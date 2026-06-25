@@ -1,0 +1,89 @@
+# cPanel Node.js Deployment & Custom SMTP Email Guide (Global Skill)
+
+This document outlines the specialized workflow and configuration steps required to successfully deploy a full-stack React + Express application to cPanel and integrate automated SMTP emails using custom-styled HTML templates.
+
+---
+
+## 🗺️ Implementation Overview
+
+Shared cPanel environments run Node.js applications using **Phusion Passenger**. This setup imposes strict technical constraints:
+
+- **No ES Modules**: Passenger fails to resolve packages under `"type": "module"`. The backend must be converted to CommonJS (`.cjs` and `require`).
+- **GLIBC Dependencies**: Pre-compiled database binaries (like `sqlite3`) will fail to run. A pure JavaScript database fallback (or cloud DB) is required.
+- **Custom SMTP Emails**: Relying on local server mail tools is highly prone to spam filtering. Authenticated SMTP via secure port `465` (SSL) should be configured.
+
+---
+
+## 📁 Repository Structure for the Skill
+
+We have set up the global skill files in:
+
+- **Global Skill**: [skills/cPanel custom Email/SKILL.md](file:///c:/Users/User1/Downloads/skills/cPanel%20custom%20Email/SKILL.md)
+- **Global Readme**: [skills/cPanel custom Email/README.md](file:///c:/Users/User1/Downloads/skills/cPanel%20custom%20Email/README.md)
+
+---
+
+## 🛠️ Step-by-Step Deployment Protocol
+
+```mermaid
+graph TD
+    A[Build React Frontend locally] -->|npm run build| B[Generate dist/ folder]
+    B --> C[Convert Express Backend to .cjs & CommonJS]
+    C --> D[Replace SQLite with Pure JS database.json or cloud DB]
+    D --> E[Zip package.json, server/, dist/, & .env]
+    E --> F[Upload and extract in cPanel home folder]
+    F --> G[Configure cPanel Setup Node.js App]
+    G --> H[Run NPM Install & Restart App]
+```
+
+### 1. Backend Conversion
+
+- Rename your backend scripts from `.js` to `.cjs` (e.g. `app.cjs`, `db.cjs`).
+- Map all imports to require syntax:
+  ```javascript
+  const express = require("express");
+  const nodemailer = require("nodemailer");
+  ```
+- Register the `.cjs` start file in the cPanel application configuration dashboard.
+
+### 2. Database Adjustments (GLIBC Bypass)
+
+Do not deploy standard SQLite packages. Implement a pure JS reading/writing system:
+
+```javascript
+const fs = require("fs");
+const dbData = JSON.parse(fs.readFileSync("database.json", "utf-8"));
+// Modify data...
+fs.writeFileSync("database.json", JSON.stringify(dbData, null, 2));
+```
+
+### 3. SMTP Mail Configuration
+
+1. Create a custom email address (e.g., `info@yourdomain.com`) in the cPanel **Email Accounts** manager.
+2. Retrieve the manual settings (SSL Port `465`, SMTP server `mail.yourdomain.com`).
+3. Set up the transporter securely via environment variables:
+   ```javascript
+   const transporter = nodemailer.createTransport({
+     host: "mail.yourdomain.com",
+     port: 465,
+     secure: true,
+     auth: {
+       user: "info@yourdomain.com",
+       pass: process.env.EMAIL_PASS,
+     },
+   });
+   ```
+
+### 4. Custom Responsive HTML Mail Guidelines
+
+- Always use standard `<table>` grids with a max-width of `600px`.
+- Use web-safe font-family options (e.g., `sans-serif`, `Georgia`, `monospace`).
+- Use inline style rules exclusively; classes in `<style>` blocks are frequently ignored or stripped by webmail interfaces (Gmail, Outlook).
+- Make email sending non-blocking in API routes:
+  ```javascript
+  // Trigger email sending in background
+  Promise.all([
+    transporter.sendMail(adminOptions),
+    transporter.sendMail(userOptions),
+  ]).catch((err) => console.error("SMTP error: ", err.message));
+  ```
